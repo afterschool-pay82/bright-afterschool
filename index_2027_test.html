@@ -304,7 +304,7 @@ body.bright-mode-all main > header { background:#fff !important; }
 
     <!-- Navigation Tabs -->
     <div class="px-4 md:px-6 pt-4 pb-2 border-b border-stone-200 bg-[#F8F9FA] sticky top-[73px] z-10 shrink-0">
-      <nav class="flex gap-1.5 overflow-x-auto custom-scroll whitespace-nowrap pb-1">
+      <nav id="bright-menu-v2" class="flex flex-wrap gap-1.5 whitespace-nowrap pb-1">
         <button onclick="switchTab('calendar-events')" id="tab-btn-calendar-events" class="tab-btn px-3.5 py-2.5 rounded-xl font-bold text-xs md:text-[13px] flex items-center gap-1.5 bg-stone-100 text-stone-600 hover:bg-stone-200 shrink-0 cursor-pointer"><i data-lucide="calendar-days" class="w-4 h-4"></i> 학사 일정 캘린더</button>
         <button onclick="switchTab('timetable')" id="tab-btn-timetable" class="tab-btn px-3.5 py-2.5 rounded-xl font-bold text-xs md:text-[13px] flex items-center gap-1.5 bg-stone-100 text-stone-600 hover:bg-stone-200 shrink-0 cursor-pointer"><i data-lucide="calendar" class="w-4 h-4"></i> 요일별 시간표</button>
         <button onclick="switchTab('master-teachers')" id="tab-btn-master-teachers" class="tab-btn px-3.5 py-2.5 rounded-xl font-bold text-xs md:text-[13px] flex items-center gap-1.5 bg-stone-100 text-stone-600 hover:bg-stone-200 shrink-0 cursor-pointer"><i data-lucide="users" class="w-4 h-4"></i> 강사 현황 · 직접 관리</button>
@@ -731,7 +731,7 @@ body.bright-mode-all main > header { background:#fff !important; }
       const hiddenTabs = ['billing','expense','notices','memos','vault','checklist','contracts'];
       hiddenTabs.forEach(tab => {
         const el = document.getElementById('tab-btn-'+tab);
-        if (el) el.style.display = (tab === 'checklist' && currentSchoolId !== 'all' && !other) ? 'none' : '';
+        if (el) { el.classList.remove("hidden"); el.style.setProperty("display", (tab === "checklist" && currentSchoolId !== "all" && !other) ? "none" : "flex", "important"); }
       });
       const summary = document.querySelector('#view-calendar-events aside');
       if (summary) summary.style.display = other ? 'none' : '';
@@ -830,7 +830,7 @@ body.bright-mode-all main > header { background:#fff !important; }
     }
 
     async function startBrightMindApp() {
-      const badge = document.createElement('span'); badge.id = 'bright-readonly-badge'; badge.className = 'hidden px-3 py-1 rounded-xl text-xs font-bold bg-sky-100 text-sky-800'; badge.textContent = '다른 학교 · 읽기 전용'; document.getElementById('current-school-badge')?.after(badge);
+      const badge = document.createElement('span'); badge.id = 'bright-readonly-badge'; badge.className = 'hidden px-3 py-1 rounded-xl text-xs font-bold bg-sky-100 text-sky-800'; badge.textContent = '다른 학교 · 읽기 전용 V2'; document.getElementById('current-school-badge')?.after(badge);
       lucide.createIcons(); updateClock(); setInterval(updateClock, 1000);
       initIndexedDB().catch(console.error);
       await loadSupabaseAppData();
@@ -1008,7 +1008,7 @@ body.bright-mode-all main > header { background:#fff !important; }
       if (tId === 'checklist' && currentSchoolId !== 'all' && !brightIsOtherSchool()) return;
       const sharedOnly = brightIsOtherSchool() && !['calendar-events','timetable','master-teachers'].includes(tId);
       document.getElementById('bright-shared-summary').classList.add('hidden');
-      if(sharedOnly){ document.querySelectorAll('#printArea > section').forEach(v=>v.classList.add('hidden')); document.querySelectorAll('.tab-btn').forEach(b=>b.classList.toggle('bg-amber-500',b.id==='tab-btn-'+tId)); brightReadSummary(tId); return; }
+      if(sharedOnly){ brightApplyViewPermissions(); document.querySelectorAll('#printArea > section').forEach(v=>v.classList.add('hidden')); document.querySelectorAll('.tab-btn').forEach(b=>b.classList.toggle('bg-amber-500',b.id==='tab-btn-'+tId)); brightReadSummary(tId); return; }
       if (brightIsOtherSchool() && !brightSharedTabs.has(tId)) return;
       ['timetable', 'calendar-events', 'billing', 'checklist', 'expense', 'master-teachers', 'notices', 'memos', 'vault', 'contracts'].forEach(t => {
         const v = document.getElementById(`view-${t}`); const b = document.getElementById(`tab-btn-${t}`);
@@ -1109,7 +1109,7 @@ body.bright-mode-all main > header { background:#fff !important; }
         titleEl.textContent = '(주)밝은생각 협업룸'; badgeEl.textContent = '전체 위탁기관 통합';
       } else {
         const sch = appData.schools.find(s => s.id === id);
-        titleEl.textContent = `${sch.name} 협업룸`; badgeEl.textContent = `${sch.name} 전담 모드`;
+        titleEl.textContent = `${sch.name} 협업룸`; badgeEl.textContent = brightIsOtherSchool() ? `${sch.name} 열람 모드` : `${sch.name} 전담 모드`;
       }
       
       const isTimetableVisible = !document.getElementById('view-timetable').classList.contains('hidden');

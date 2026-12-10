@@ -319,7 +319,7 @@ body.bright-mode-all main > header { background:#fff !important; }
     </div>
 
     <!-- Content Sections -->
-    <div id="printArea" class="p-4 md:p-6 space-y-6">
+    <div id="printArea" class="p-4 md:p-6 space-y-6"><div id="bright-shared-summary" class="hidden bg-white border rounded-2xl p-5 space-y-3"></div>
 
       <details id="bright-work-panel" class="bright-work-panel">
         <summary class="bright-work-toggle" aria-label="확인할 업무 목록 펼치기 또는 접기">
@@ -716,7 +716,7 @@ body.bright-mode-all main > header { background:#fff !important; }
     let brightSaveQueue = Promise.resolve();
     let brightOwnSchoolIds = new Set();
     let brightSharedSchoolIds = new Set();
-    const brightSharedTabs = new Set(['calendar-events', 'timetable', 'master-teachers']);
+    const brightSharedTabs = new Set(['calendar-events','timetable','master-teachers','billing','expense','notices','memos','vault','checklist','contracts']);
     function brightIsOtherSchool() {
       return brightProfile?.role === 'coordinator' && currentSchoolId !== 'all' && !brightOwnSchoolIds.has(currentSchoolId);
     }
@@ -731,7 +731,7 @@ body.bright-mode-all main > header { background:#fff !important; }
       const hiddenTabs = ['billing','expense','notices','memos','vault','checklist','contracts'];
       hiddenTabs.forEach(tab => {
         const el = document.getElementById('tab-btn-'+tab);
-        if (el) el.style.display = other ? 'none' : (tab === 'checklist' && currentSchoolId !== 'all' ? 'none' : '');
+        if (el) el.style.display = (tab === 'checklist' && currentSchoolId !== 'all' && !other) ? 'none' : '';
       });
       const summary = document.querySelector('#view-calendar-events aside');
       if (summary) summary.style.display = other ? 'none' : '';
@@ -1005,7 +1005,10 @@ body.bright-mode-all main > header { background:#fff !important; }
     function updateClock() { const now = new Date(); document.getElementById('realtime-clock').textContent = `${now.getFullYear()}.${String(now.getMonth()+1).padStart(2,'0')}.${String(now.getDate()).padStart(2,'0')} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`; }
 
     function switchTab(tId) {
-      if (tId === 'checklist' && currentSchoolId !== 'all') return;
+      if (tId === 'checklist' && currentSchoolId !== 'all' && !brightIsOtherSchool()) return;
+      const sharedOnly = brightIsOtherSchool() && !['calendar-events','timetable','master-teachers'].includes(tId);
+      document.getElementById('bright-shared-summary').classList.add('hidden');
+      if(sharedOnly){ document.querySelectorAll('#printArea > section').forEach(v=>v.classList.add('hidden')); document.querySelectorAll('.tab-btn').forEach(b=>b.classList.toggle('bg-amber-500',b.id==='tab-btn-'+tId)); brightReadSummary(tId); return; }
       if (brightIsOtherSchool() && !brightSharedTabs.has(tId)) return;
       ['timetable', 'calendar-events', 'billing', 'checklist', 'expense', 'master-teachers', 'notices', 'memos', 'vault', 'contracts'].forEach(t => {
         const v = document.getElementById(`view-${t}`); const b = document.getElementById(`tab-btn-${t}`);
@@ -1572,7 +1575,7 @@ body.bright-mode-all main > header { background:#fff !important; }
     }
 
     // Modal opens & deletes
-    function openModal(id) { if(document.getElementById(id)) document.getElementById(id).classList.remove('hidden'); }
+    function openModal(id) { if(brightIsOtherSchool()) return; if(document.getElementById(id)) document.getElementById(id).classList.remove('hidden'); }
     function closeModal(id) { const el = document.getElementById(id); if (el) { el.classList.add('hidden'); if (id === 'modal-file-preview') document.getElementById('preview-body')?.replaceChildren(); } }
     document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !document.getElementById('modal-file-preview')?.classList.contains('hidden')) closeModal('modal-file-preview'); });
     function openAddSchoolModal() { if (brightProfile?.role !== 'admin') return; document.getElementById('form-add-school')?.reset(); openModal('modal-add-school'); }
@@ -1726,6 +1729,21 @@ function cdSaveContract(i,b){if(!cdScope||!cdValid(cdScope))return;const t=cdRow
 function cdAddTeacher(){const c=cdContext();if(!cdValid(c)||!c.dbSchool||c.school==='all')return alert('담당 학교를 먼저 선택하세요.');const name=prompt('강사명');if(!name?.trim())return;const subject=prompt('과목명');if(!subject?.trim())return;cdWrite(brightAuth.from('school_teachers').insert({school_id:c.dbSchool,academic_year:c.year,teacher_name:name.trim(),subject:subject.trim(),teaching_days:[]}));}
 function cdAddTemplate(){const c=cdContext();if(!cdValid(c)||!c.dbSchool||c.school==='all')return alert('학교를 먼저 선택하세요.');const name=prompt('추가 제출서류 이름');if(!name?.trim())return;cdWrite(brightAuth.from('teacher_school_document_templates').insert({school_id:c.dbSchool,academic_year:c.year,document_name:name.trim()}));}
 function cdExport(){if(!cdScope||!cdValid(cdScope))return;const rows=cdRows.flatMap(t=>t.items.map(x=>({'학교':appData.schools.find(s=>s.id===t.school_id)?.name||t.school_id,'강사':t.teacher_name,'과목':t.subject,'서류':x.document_name,'상태':({pending:'미제출',submitted:'제출완료',revision:'미제출'})[x.saved?.status||'pending'],'계약시작':t.contract?.contract_start||'','계약종료':t.contract?.contract_end||''})));const w=XLSX.utils.book_new();XLSX.utils.book_append_sheet(w,XLSX.utils.json_to_sheet(rows),'제출현황');XLSX.writeFile(w,`강사제출현황_${cdScope.year}.xlsx`);}
+
+let brightReadSeq=0;
+async function brightReadSummary(tab,year=2027){
+ const seq=++brightReadSeq, school=currentSchoolId, root=document.getElementById('bright-shared-summary');
+ const name=fixedMasterSchools.find(s=>s.id===school)?.name;
+ root.replaceChildren();root.classList.remove('hidden');
+ const add=(tag,value)=>{const e=document.createElement(tag);e.textContent=value;root.append(e);return e;};
+ add('h3',name+' · '+({billing:'청구서 관리',expense:'지출결의서 및 출근부',notices:'분기별 안내장',memos:'1:1 업무메모',vault:'공용 서식 자료',checklist:'마감 신호등 현황판',contracts:'강사 계약·제출서류'}[tab])+' · 읽기 전용').className='font-bold text-lg';
+ add('p','타 학교는 요약 정보만 열람할 수 있습니다. 원본 파일과 개인정보는 공유하지 않습니다.');
+ if(tab==='memos'){add('p','비공개 업무메모는 담당 학교와 관리자만 열람할 수 있습니다.');return;}
+ if(tab==='contracts'){const label=add('label','학년도 ');const input=document.createElement('input');input.type='number';input.min=2027;input.max=2100;input.value=year;input.className='border rounded p-2';input.onchange=()=>{if(input.valueAsNumber>=2027&&input.valueAsNumber<=2100)brightReadSummary(tab,input.valueAsNumber);};label.append(input);}
+ const status=add('p','불러오는 중…');
+ try{const r=await brightAuth.rpc('bright_readonly_school_v1',{p_school:school,p_name:name,p_year:year});if(seq!==brightReadSeq||school!==currentSchoolId||root.classList.contains('hidden'))return;if(r.error)throw Error(r.error.message);const d=r.data;const rows=tab==='checklist'?[...d.billing,...d.expense]:d[tab];status.textContent=rows.length?'조회 완료':'등록된 자료가 없습니다.';for(const row of rows){const line=add('div',Object.entries(row).map(([k,v])=>k+': '+(v??'미등록')).join(' · '));line.className='border-t py-3 text-sm';}}catch(e){if(seq===brightReadSeq)status.textContent='공유 조회 오류: '+e.message;}
+}
+
 </script>
 </body>
 </html>

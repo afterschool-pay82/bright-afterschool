@@ -368,6 +368,7 @@ body.bright-mode-all main > header { background:#fff !important; }
             </div>
             <div id="dash-billing-items" class="space-y-2"></div>
           </aside>
+          <div id="school-overview-v4" class="bg-white rounded-3xl border border-stone-200 p-4 space-y-3" hidden></div>
         </div>
       </section>
 
@@ -734,7 +735,9 @@ body.bright-mode-all main > header { background:#fff !important; }
         if (el) { el.classList.remove("hidden"); el.style.setProperty("display", (tab === "checklist" && currentSchoolId !== "all" && !other) ? "none" : "flex", "important"); }
       });
       const summary = document.querySelector('#view-calendar-events aside');
-      if (summary) summary.style.display = other ? 'none' : '';
+      if (summary) summary.style.display = currentSchoolId !== 'all' ? 'none' : '';
+      const overview = document.getElementById('school-overview-v4');
+      if (overview) overview.hidden = currentSchoolId === 'all';
       // 타 학교에서는 등록·수정·삭제를 위한 UI를 숨기되 달력 월 이동은 허용합니다.
       for (const section of ['calendar-events','timetable','master-teachers']) {
         const root = document.getElementById('view-'+section);
@@ -830,7 +833,7 @@ body.bright-mode-all main > header { background:#fff !important; }
     }
 
     async function startBrightMindApp() {
-      const badge = document.createElement('span'); badge.id = 'bright-readonly-badge'; badge.className = 'hidden px-3 py-1 rounded-xl text-xs font-bold bg-sky-100 text-sky-800'; badge.textContent = '다른 학교 · 읽기 전용 V3'; document.getElementById('current-school-badge')?.after(badge);
+      const badge = document.createElement('span'); badge.id = 'bright-readonly-badge'; badge.className = 'hidden px-3 py-1 rounded-xl text-xs font-bold bg-sky-100 text-sky-800'; badge.textContent = '다른 학교 · 읽기 전용 V4'; document.getElementById('current-school-badge')?.after(badge);
       lucide.createIcons(); updateClock(); setInterval(updateClock, 1000);
       initIndexedDB().catch(console.error);
       await loadSupabaseAppData();
@@ -1317,6 +1320,7 @@ body.bright-mode-all main > header { background:#fff !important; }
         html += `<div class="bg-white rounded-2xl border border-stone-200 min-h-[128px] p-2.5 flex flex-col justify-between shadow-2xs overflow-hidden"><div><div class="flex items-center justify-between mb-1.5"><span class="font-mono font-bold text-xs md:text-sm ${dayColorClass}">${day}</span><button onclick="quickAddCalDay(${day})" class="text-stone-300 hover:text-indigo-600 text-xs font-bold px-1.5 py-0.5 rounded cursor-pointer">+</button></div><div class="space-y-1 overflow-y-auto max-h-[104px] custom-scroll pr-0.5">${contentHtml}</div></div></div>`;
       }
       gridDaysEl.innerHTML = html;
+      schoolOverviewV4();
     }
     function quickAddCalDay(dayNum) { document.getElementById('cal-input-school').value = currentSchoolId === 'all' ? (appData.schools[0] || fixedMasterSchools[0]).id : currentSchoolId; document.getElementById('cal-input-ym').value = `${calYear}-${calMonth}`; document.getElementById('cal-input-daynum').value = dayNum; openModal('modal-add-calendar-event'); }
     function deleteCalendarEvent(id) { if (confirm('일정을 삭제하시겠습니까?')) { appData.calendarEvents = appData.calendarEvents.filter(ev => ev.id !== id); saveData('calendarEvents', appData.calendarEvents); renderCalendarGrid(); } }
@@ -1756,6 +1760,33 @@ async function brightReadSummary(tab,year=2027){
  const filter=node(panel,'select','','border rounded-lg p-2');['전체','미완료','완료'].forEach(x=>node(filter,'option',x));const target=node(panel,'div','');const draw=()=>{target.replaceChildren();for(const x of all.filter(r=>filter.value==='전체'||(filter.value==='완료'?state(r)==='완료':state(r)!=='완료'))){const c=node(target,'div','','border rounded-xl p-4 bg-white mb-3');node(c,'div',x['강사']+' · '+(x['과목']||''),'font-bold');node(c,'div',(x['계약시작']||'미등록')+' ~ '+(x['계약종료']||'미등록'),'text-sm text-stone-500 my-2');const pct=Number(x['전체'])>0?Math.min(100,Math.max(0,Math.round(Number(x['제출완료'])/Number(x['전체'])*100))):0;node(c,'div',x['제출완료']+'/'+x['전체']+' 제출 · '+pct+'%','font-bold text-sm');const bar=node(c,'div','','h-3 rounded-full bg-stone-100 my-2 overflow-hidden');const fill=node(bar,'div','','h-full rounded-full '+(state(x)==='완료'?'bg-emerald-500':'bg-amber-500'));fill.style.width=pct+'%';c.append(pill(state(x)));}if(!target.children.length)node(target,'p','해당 자료가 없습니다.','text-stone-500');};filter.onchange=draw;draw();
  }else{const rows=Array.isArray(d[tab])?d[tab]:[];cards(rows.map(x=>[x['구분'],x['등록건수']+'건',Number(x['등록건수'])?'text-emerald-700':'text-stone-500']));table(['구분','등록 건수'],rows.map(x=>[x['구분'],x['등록건수']+'건']));}
  }catch(e){if(seq===brightReadSeq)status.textContent='공유 조회 오류: '+e.message;}
+}
+
+
+let overviewSeqV4=0;
+async function schoolOverviewV4(){
+ const seq=++overviewSeqV4, root=document.getElementById('school-overview-v4'), school=currentSchoolId;
+ if(!root)return; root.replaceChildren(); root.hidden=school==='all';
+ if(root.hidden||!brightProfile)return;
+ const name=fixedMasterSchools.find(s=>s.id===school)?.name;if(!name)return;
+ const el=(p,tag,t='',cls='')=>{const e=document.createElement(tag);e.textContent=t;e.className=cls;p.append(e);return e;};
+ el(root,'h3',name+' 업무 종합현황','font-black text-lg');
+ el(root,'p','2027학년도 서류 · 청구 등록 현황','text-xs text-stone-500');
+ const status=el(root,'p','불러오는 중…','text-sm text-stone-500');
+ const section=t=>{const c=el(root,'div','','border rounded-2xl p-3 space-y-2');el(c,'h4',t,'font-bold text-sm');return c;};
+ const line=(p,a,b,color='text-stone-700')=>{const r=el(p,'div','','flex justify-between gap-2 text-xs');el(r,'span',a);el(r,'strong',b,color);};
+ try{
+ const r=await brightAuth.rpc('bright_readonly_school_v1',{p_school:school,p_name:name,p_year:2027});
+ if(seq!==overviewSeqV4||school!==currentSchoolId)return;if(r.error)throw Error(r.error.message);status.remove();const d=r.data||{};
+ const teachers=Array.isArray(d.contracts)?d.contracts:[], complete=teachers.filter(x=>Number(x['전체'])>0&&Number(x['제출완료'])>=Number(x['전체'])).length, pending=teachers.filter(x=>Number(x['제출완료'])===0).length, progress=teachers.length-complete-pending;
+ const c=section('강사 계약·제출서류');line(c,'전체 강사',teachers.length+'명');const g=el(c,'div','','grid grid-cols-3 gap-1 text-center');
+ for(const [label,n,cls] of [['완료',complete,'bg-emerald-50 text-emerald-700'],['진행 중',progress,'bg-amber-50 text-amber-700'],['미제출',pending,'bg-rose-50 text-rose-700']]){const k=el(g,'div','','rounded-lg p-2 '+cls);el(k,'div',label,'text-xs');el(k,'strong',n+'명','text-lg');}
+ const pct=teachers.length?Math.round(100*complete/teachers.length):0;const bar=el(c,'div','','h-2 rounded-full bg-stone-100 overflow-hidden');const fill=el(bar,'div','','h-2 bg-emerald-500 rounded-full');fill.style.width=pct+'%';el(c,'p',teachers.length?'강사 제출 완료율 '+pct+'%':'등록된 강사 없음','text-xs text-stone-500');
+ const b=section('청구서 진행현황');const q=getCurrentQuarter();el(b,'p',q+'분기 · 등록 자료 기준','text-xs text-stone-500');const rows=(Array.isArray(d.billing)?d.billing:[]).filter(x=>Number(x['분기'])===q);const money=v=>v.toLocaleString('ko-KR')+'원';line(b,'등록 금액 합계',money(rows.reduce((a,x)=>a+(Number(x['금액'])||0),0)));
+ for(const n of [1,2,3]){const rs=rows.filter(x=>Number(x['차수'])===n);line(b,n+'차',rs.length?rs.length+'건 · '+money(rs.reduce((a,x)=>a+(Number(x['금액'])||0),0)):'미등록');if(rs.length)line(b,'상태', ['청구중','청구완료','입금완료'].map(v=>v+' '+rs.filter(x=>x['상태']===v).length+'건').join(' / '));}
+ const m=section('업무 등록현황');for(const key of ['expense','notices','vault'])for(const x of (Array.isArray(d[key])?d[key]:[]))line(m,String(x['구분']),Number(x['등록건수'])+'건',Number(x['등록건수'])?'text-emerald-700':'text-stone-500');el(m,'p','등록 건수이며 마감 완료 여부는 아님','text-xs text-stone-500');
+ const e=section('다가오는 학교 일정');const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());const events=(appData.calendarEvents||[]).filter(x=>x.schoolId===school&&/^\d{4}-\d{1,2}$/.test(x.ym||'')).map(x=>{const [y,m]=x.ym.split('-');return {date:y+'-'+m.padStart(2,'0')+'-'+String(parseInt(x.dateStr,10)).padStart(2,'0'),label:x.keyword};}).filter(x=>x.date>=today).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,5);if(!events.length)el(e,'p','등록된 예정 일정 없음','text-xs text-stone-500');for(const x of events)line(e,x.date.slice(5).replace('-','/'),String(x.label||''));
+ }catch(err){if(seq===overviewSeqV4&&school===currentSchoolId)status.textContent='현황 조회 실패 · 새로고침해 주세요.';}
 }
 
 </script>
